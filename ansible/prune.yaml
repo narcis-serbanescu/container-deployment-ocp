@@ -1,0 +1,24 @@
+---
+- name: Prune everything
+  hosts: infra
+  # remote_user: ansible
+  # become: true
+  vars:
+    build_dir: "/kittemenos/cicd"
+
+  collections:
+    - containers.podman
+
+  tasks:
+    - name: Prune everything (including non-dangling images)
+      containers.podman.podman_prune:
+        system: true
+        system_all: true
+        system_volumes: true
+      register: result_prune
+
+    - name: Show resulting of prunning
+      ansible.builtin.debug:
+        msg:
+          Prune everything "{{ result_prune }}"
+...

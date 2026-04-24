@@ -1,0 +1,71 @@
+# templates/pre-upgrade-job.yaml
+{{- if .Values.tsmStarter.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "transact.fullname" . }}-clear-tsm-status
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade,pre-rollback
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      {{- if .Values.image.pullSecret }}
+      imagePullSecrets:
+      - name: {{ .Values.image.pullSecret }}
+      {{- end }}
+      restartPolicy: Never
+      containers:
+      - name: clear-tsm-status
+        image: {{ include "app.image" . | quote }}
+        imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
+        env:
+        - name: DB_URL
+          valueFrom:
+            configMapKeyRef:
+              name: transact-config
+              key: dburl
+        - name: DB_USER
+          valueFrom:
+            configMapKeyRef:
+              name: transact-config
+              key: dbuser
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: externals
+              key: db_password
+        - name: TAFJ_UNAME
+          valueFrom:
+            configMapKeyRef:
+              name: transact-config
+              key: tafjuser
+        - name: TAFJ_PWD
+          valueFrom:
+            secretKeyRef:
+              name: externals
+              key: tafjPassword
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            TAFJ_PROPS="/srv/Temenos/TAFJ/conf/tafj.properties"
+            echo "Resolving tafj.properties tokens..."
+            sed -i \
+              "s|\${DB_URL}|${DB_URL}|g;
+               s|\${DB_USER}|${DB_USER}|g;
+               s|\${DB_PASSWORD}|${DB_PASSWORD}|g;
+               s|\${TAFJ_UNAME}|${TAFJ_UNAME}|g;
+               s|\${TAFJ_PWD}|${TAFJ_PWD}|g" \
+              "${TAFJ_PROPS}" \
+              && echo "tafj.properties resolved." \
+              || { echo "ERROR: Failed to resolve tafj.properties."; exit 1; }
+
+            echo "Running DBTools CLEAR-FILE F.TSA.STATUS..."
+            cd /srv/Temenos/TAFJ/bin \
+              && sh tUserMgnt --Add -u tafjuser -p Temenos_123 \
+              && sh DBTools -u tafjuser -p Temenos_123 -s JQL "CLEAR-FILE F.TSA.STATUS" \
+              && echo "CLEAR-FILE completed successfully." \
+              || { echo "ERROR: DBTools failed."; exit 1; }
+{{- end }}

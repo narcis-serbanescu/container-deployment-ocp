@@ -1,0 +1,52 @@
+apiVersion: broker.amq.io/v1beta1
+kind: ActiveMQArtemis
+metadata:
+  name: mq-broker-{{ envt }}
+  namespace: tx-mq-{{ envt }}
+spec:
+  adminUser: "{{ amq_admin_user }}"
+  adminPassword: "{{ amq_admin_password }}"
+  acceptors:
+    - name: temenos
+      port: 61616
+      protocols: all
+      expose: true
+      sslEnabled: false
+      verifyHost: false
+      bindToAllInterfaces: false
+  addressSettings:
+    addressSetting:
+      - match: '#'
+        expiryAddress: ExpiryQueue
+        deadLetterAddress: DLQ
+        deadLetterQueuePrefix: ActiveMQ
+        maxSizeBytes: '-1'
+        addressFullPolicy: PAGE
+        redeliveryDelay: 0
+        maxDeliveryAttempts: "{{ amq_default_max_delivery_attempts }}"
+        messageCounterHistoryDayLimit: 10
+        autoCreateQueues: true
+        autoCreateAddresses: true
+        autoCreateJmsQueues: true
+        autoCreateJmsTopics: true
+      - match: t24*
+        enableMetrics: true
+        maxDeliveryAttempts: "{{ amq_t24_max_delivery_attempts }}"
+        redeliveryDelay: "{{ amq_t24_redelivery_delay }}"
+        maxRedeliveryDelay: "{{ amq_t24_max_redelivery_delay }}"
+  deploymentPlan:
+    size: "{{ amq_broker_size }}"
+    image: placeholder
+    persistenceEnabled: "{{ amq_persistence_enabled }}"
+    requireLogin: "{{ amq_require_login }}"
+    messageMigration: "{{ amq_message_migration }}"
+    managementRBACEnabled: "{{ amq_management_rbac_enabled }}"
+    journalType: "{{ amq_journal_type }}"
+    enableMetricsPlugin: "{{ amq_enable_metrics_plugin }}"
+    jolokiaAgentEnabled: "{{ amq_jolokia_agent_enabled }}"
+    clustered: "{{ amq_clustered }}"
+    storage:
+      size: "{{ amq_storage_size }}"
+      storageClassName: "{{ amq_storage_class }}"
+    labels:
+      managedService: 'true'

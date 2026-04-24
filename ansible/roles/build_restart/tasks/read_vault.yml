@@ -1,0 +1,91 @@
+---
+####################################################################
+# AppRole Login 
+####################################################################
+
+- name: Authenticate via AppRole and get client token
+  community.hashi_vault.vault_login:
+    url: "{{ vault_addr }}"
+    auth_method: approle
+    role_id:   "{{ vault_role_id }}"
+    secret_id: "{{ vault_secret_id }}"
+  register: vault_login_result
+  when: vault_role_id is defined
+
+- name: Set vault token from AppRole login
+  ansible.builtin.set_fact:
+    vault_token: "{{ vault_login_result.login.auth.client_token }}"
+  when: vault_login_result is not skipped
+  
+####################################################################
+# Get OCP secrets from vault
+####################################################################
+
+- name: Read Nexus from Vault
+  community.hashi_vault.vault_kv2_get:
+    url: "{{ vault_addr }}"
+    token: "{{ vault_token }}"
+    engine_mount_point: "kvv2"
+    path: "nexus_cicd"
+    validate_certs: false    # set to true if needed
+  register: vault_nexus
+
+- debug:
+   msg: "vault_nexus variable: {{ vault_nexus }}"
+
+- name: Extract the OCP fields from the response
+  set_fact:
+    nexus_registry: "{{ vault_nexus.data.data.nexus_url }}"
+    nexus_username: "{{ vault_nexus.data.data.nexus_user }}"
+    nexus_password: "{{ vault_nexus.data.data.nexus_user_password }}"
+  no_log: false
+
+
+####################################################################
+# Get OCP secrets from vault
+####################################################################
+
+- name: Read OCP from Vault
+  community.hashi_vault.vault_kv2_get:
+    url: "{{ vault_addr }}"
+    token: "{{ vault_token }}"
+    engine_mount_point: "kvv2"
+    path: "ocp"
+    validate_certs: false    # set to true if needed
+  register: vault_ocp
+
+- debug:
+   msg: "vault_ocp variable: {{ vault_ocp }}"
+
+- name: Extract the OCP fields from the response
+  set_fact:
+    oc_api: "{{ vault_ocp.data.data.ocp_server_dev2 }}"
+    oc_username: "{{ vault_ocp.data.data.ocp_dev2_user }}"
+    oc_password: "{{ vault_ocp.data.data.ocp_dev2_password }}"
+  no_log: false
+
+
+####################################################################
+# Get Oracle envt secrets from vault
+####################################################################
+
+- name: Read Oracle from Vault
+  community.hashi_vault.vault_kv2_get:
+    url: "{{ vault_addr }}"
+    token: "{{ vault_token }}"
+    engine_mount_point: "kvv2"
+    path: "envt_{{ envt }}"
+    validate_certs: false    # set to true if needed
+  register: vault_ora
+
+- debug:
+   msg: "vault_ora variable: {{ vault_ora }}"
+
+- name: Extract the Oracle fields from the response
+  set_fact:
+    ora_host: "{{ vault_ora.data.data.ora_host }}"
+    ora_db: "{{ vault_ora.data.data.oradb}}"
+    ora_user: "{{ vault_ora.data.data.ora_user }}"
+    ora_pass: "{{ vault_ora.data.data.ora_pass }}"
+  no_log: true
+...

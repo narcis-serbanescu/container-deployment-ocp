@@ -1,0 +1,65 @@
+---
+# vars file for build_deploy
+# Use system Python or a venv; set interpreter explicitly to avoid mismatch
+ansible_python_interpreter: /usr/bin/python3
+
+vault_addr: "https://p-vaultnode1-hq.cec.ro:8201"
+
+envt: "" # # from gitlab-ci # cicd, mig, uat, uat2 
+app_build: false
+web_build: false
+
+# build_dir: "/kittemenos/distsac1.temenos.com/cecb002/Preimage Kit /uat"
+build_dir: "/kittemenos/{{ envt }}"
+
+# ocp section
+namespace: "tx-{{ envt }}"
+app_image_name: "{{ namespace }}/r24-transact-app"
+image_tag: "r24-{{ envt }}-1.0"
+new_image_tag: "false"
+app_build_context: "preimage-transact-app-ora-R24.9.17"
+app_pods: "3"
+oc_api: ""
+# registry: "default-route-openshift-image-registry.apps.ocp-dev.cec.ro"
+web_image_name: "{{ namespace }}/r24-transact-web"
+web_build_context: "preimage-transact-web-R24.17"
+# deployments:
+#   - transact-{{ envt }}-temenos-transact-app
+#   - transact-{{ envt }}-temenos-transact-web
+#   - transact-{{ envt }}-temenos-transact-api
+
+deployments:
+    - name: "transact-{{ envt }}-temenos-transact-app"
+      container: "temenos-transact"
+      image: "r24-transact-app"
+      image_tag: "r24-{{ envt }}-1.0"
+    - name: "transact-{{ envt }}-temenos-transact-web"
+      container: "temenos-transact"
+      image: "r24-transact-web"
+    - name: "transact-{{ envt }}-temenos-transact-api"
+      container: "temenos-transact"
+      image: "r24-transact-api"
+
+# deploy
+# oc_registry: "default-route-openshift-image-registry.apps.ocp-dev.cec.ro"
+# oc_api: "https://api.ocp-dev.cec.ro:6443"
+token: ""
+verify_ssl: true # set to false only if your API uses self-signed certs
+# namespace: "temenos-transact-r24-cicd"
+
+release_name: "transact-{{ envt }}"
+chart_path: "container-deployment/helm/transact-np1"
+
+# Optional Helm values
+values_files: ["{{ chart_path }}/values-{{ envt }}.yaml"]           # e.g. ["{{ chart_path }}/values-uat.yaml"]
+values_inline: {}          # e.g. {"image.tag": "R24.1.2"}
+
+clean_reinstall: true # true = delete before install
+helm_wait_timeout: 10m
+
+# Oracle DB
+host: "{{ oracle_host }}"
+database: "oradb-{{ envt }}"
+user: "orauser-{{ envt }}"
+password: "orapass-{{ envt }}"
+...

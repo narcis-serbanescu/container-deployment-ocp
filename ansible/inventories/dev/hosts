@@ -1,0 +1,11 @@
+[ocp_nodes]
+cp-1.ocp-dev.cec.ro ansible_host=192.168.28.11 # control-plane,master
+cp-2.ocp-dev.cec.ro ansible_host=192.168.28.12 # control-plane,master
+cp-3.ocp-dev.cec.ro ansible_host=192.168.28.13 # control-plane,master 
+wn-1.ocp-dev.cec.ro ansible_host=192.168.28.21 # worker
+wn-2.ocp-dev.cec.ro ansible_host=192.168.28.22 # worker
+wn-3.ocp-dev.cec.ro ansible_host=192.168.28.23 # worker
+wn-4.ocp-dev.cec.ro ansible_host=192.168.28.24 # worker
+wn-5.ocp-dev.cec.ro ansible_host=192.168.28.25 # worker
+api.ocp-dev.cec.ro ansible_host=192.168.28.100 # cluster api
+

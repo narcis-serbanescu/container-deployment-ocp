@@ -1,0 +1,36 @@
+---
+- hosts: infra
+  gather_facts: false
+
+  vars:
+    vault_addr: ""
+    # vault_addr: "https://p-vaultnode1-hq.cec.ro:8201"
+    # vault_addr: "{{ lookup('env','VAULT_ADDR') }}"
+    # vault_token: "{{ lookup('env','VAULT_TOKEN') }}"
+  
+  collections:
+    - community.general
+    - containers.podman
+    - community.kubernetes
+    - kubernetes.core
+    - community.hashi_vault
+    - community.okd
+   
+  roles:
+    - role: amq_deploy
+...
+
+# ---
+# - name: Get facts
+#   hosts: infra
+#   gather_facts: false
+#   ignore_errors: true
+# vars:
+#   vault_addr: "https://your-vault-address:8200"
+#   vault_token: "{{ lookup('env','VAULT_TOKEN') }}"
+#   tasks:
+#     - name: Get facts of {{ ansible_hostname }}
+#       ansible.builtin.include_role:
+#         name: build_deploy
+#         tasks_from: read_vault.yml # runs only this task
+# ...

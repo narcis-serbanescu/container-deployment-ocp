@@ -1,0 +1,6 @@
+localhost ansible_connection=local
+[devops]
+gitlab ansible_host=10.4.0.187 # p-gitlab-hq.cec.ro
+nexus ansible_host=10.4.20.202 # p-nexus-cbs.cec.ro
+# vault ansible_host=10.6.17.21 # p-vaultnode1-hq.cec.ro
+

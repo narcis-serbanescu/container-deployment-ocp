@@ -1,0 +1,236 @@
+---
+- name: Deploy T24 Images to OpenShift
+  hosts: infra
+  # remote_user: ansible
+  # become: true
+  vars_files:
+    - vars.yml
+  # vars:
+  #   # oc_registry: "default-route-openshift-image-registry.apps.ocp-dev.cec.ro"
+  #   # oc_api: "https://api.ocp-dev.cec.ro:6443"
+  #   oc_api: ""
+  #   # Use a ServiceAccount token with sufficient permissions in target namespace
+  #   token: ""
+  #   verify_ssl: true # set to false only if your API uses self-signed certs
+  #   namespace: "temenos-transact-r24-cicd"
+  #   release_name: "transact"
+  #   chart_path: "container-deployment/helm/transact"
+
+  #   # Use system Python or a venv; set interpreter explicitly to avoid mismatch
+  #   ansible_python_interpreter: /usr/bin/python3
+
+  #   # Optional Helm values
+  #   # helm_path: "/usr/local/bin/helm"
+  #   values_files: ["{{ chart_path }}/values.yaml"]           # e.g. ["{{ chart_path }}/values-uat.yaml"]
+  #   values_inline: {}          # e.g. {"image.tag": "R24.1.2"}
+
+  #   clean_reinstall: true # true = delete before install
+  #   helm_wait_timeout: 10m
+
+
+  collections:
+   - community.kubernetes
+   - kubernetes.core
+   - community.hashi_vault
+   - community.hashi_vault
+
+
+  tasks:
+    # - name: Ensure pip is present (RHEL 9)
+    #   ansible.builtin.package:
+    #     name: python3-pip
+    #     state: present
+
+    # - name: Install Kubernetes Python client (PyPI)
+    #   ansible.builtin.pip:
+    #     name:
+    #       - kubernetes            # official client library
+    #       - PyYAML>=3.11
+    #       - jsonpatch
+    #     state: present
+    #     executable: pip3
+
+    # - name: Example clone of a single branch
+    #   ansible.builtin.git:
+    #     repo: 'https://p-gitlab.cec.ro/cbs/container-deployment.git'
+    #     dest: container-deployment
+    #     single_branch: yes
+    #     version: develop
+
+    - name: Ensure build directory exists
+      ansible.builtin.stat:
+        path: "{{ chart_path }}"
+      register: chart_path_stat
+
+    - name: Fail if build directory missing
+      ansible.builtin.fail:
+        msg: "Build directory {{ chart_path }} not found"
+      when: not chart_path_stat.stat.exists
+
+    - name: Check oc CLI is available
+      ansible.builtin.command: which oc
+      register: oc_path
+
+    - name: Check oc CLI is available
+      ansible.builtin.command: "{{ oc_path.stdout }} version --client"
+      register: oc_version
+      changed_when: false
+
+    ####################################################################
+    # Get secrets from vault
+    ####################################################################
+
+    - name: Read Oracle from Vault
+      community.hashi_vault.vault_kv2_get:
+        url: "{{ vault_addr }}"
+        token: "{{ vault_token }}"
+        engine_mount_point: "kvv2"
+        path: "envt_{{ envt }}"
+        validate_certs: false    # set to true if needed
+      register: vault_ora_secret
+
+    - debug:
+        msg: "vault_secret varisble: {{ vault_ora_secret }}"
+
+    - name: Extract the Oracle fields from the response
+      set_fact:
+        ora_host: "{{ vault_ora_secret.data.data.ora_host_dev2 }}"
+        ora_db: "{{ vault_ora_secret.data.data.oradb_cicd}}"
+        ora_user: "{{ vault_ora_secret.data.data.ora_user_cicd }}"
+        ora_pass: "{{ vault_ora_secret.data.data.ora_pass_cicd }}"
+      no_log: true
+
+    - name: Login to OpenShift (oc)
+      ansible.builtin.shell: >
+        set -euo pipefail;
+        {{ oc_path.stdout }} login {{ oc_api }} -u {{ oc_username }} -p {{ oc_password }} --insecure-skip-tls-verify=true
+        # /usr/local/bin/oc login {{ oc_api }} -u "{{ oc_username }}" -p "{{ oc_password }}" --insecure-skip-tls-verify=true
+      register: oc_login
+      changed_when: "'Logged into' in oc_login.stdout or 'Using project' in oc_login.stdout or 'Login successful' in oc_login.stdout"
+
+    - name: Get OpenShift token (oc whoami -t)
+      ansible.builtin.command: "{{ oc_path.stdout }} whoami -t"
+      register: oc_token
+      changed_when: false
+
+    # - name: Podman login using OpenShift token
+    #   containers.podman.podman_login:
+    #     registry: "{{ oc_registry }}"
+    #     username: "{{ oc_username }}"
+    #     password: "{{ oc_token.stdout }}"
+
+
+    - name: Ensure namespace exists (OpenShift-compatible)
+      kubernetes.core.k8s:
+        host: "{{ oc_api }}"
+        api_key: "{{ oc_token.stdout }}"
+        # verify_ssl: "{{ verify_ssl }}"
+        validate_certs: false
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ namespace }}"
+
+    - name: Query OpenShift API
+      kubernetes.core.k8s_info:
+        host: "{{ oc_api }}"
+        api_key: "{{ oc_token.stdout }}"
+        # verify_ssl: "{{ verify_ssl }}"
+        validate_certs: false
+        kind: Namespace
+        name: "{{ namespace }}"
+      register: ns_info
+      failed_when: false
+
+    - name: Get namespace info
+      debug:
+        var: ns_info
+
+    - name: Check helm CLI is available
+      ansible.builtin.command: which helm
+      register: helm_path
+
+    - name: Debug oc path
+      ansible.builtin.debug:
+        var: helm_path
+
+    ####################################################################
+    # Clean Helm release (delete existing)
+    ####################################################################
+
+    - name: Remove existing Helm release (clean reinstall)
+      kubernetes.core.helm:
+        binary_path: "{{ helm_path.stdout }}"
+        host: "{{ oc_api }}"
+        api_key: "{{ oc_token.stdout }}"
+        verify_ssl: "{{ verify_ssl }}"
+        name: "{{ release_name }}"
+        namespace: "{{ namespace }}"
+        state: absent
+        wait: true
+      when: clean_reinstall | bool
+
+    ####################################################################
+    # Jinja-templated values
+    ####################################################################
+
+    - name: Render values.yaml from template
+      template:
+        src: "values-envt.yaml.j2"
+        # dest: "{{ values_files[0] }}"
+        dest: "{{ chart_path }}/values-{{ envt }}.yaml"
+
+    ####################################################################
+    # Install/Upgrade Helm release
+    ####################################################################
+
+    - name: Install/upgrade Helm release using inline token authentication
+      kubernetes.core.helm:
+        binary_path: "{{ helm_path.stdout }}"
+        host: "{{ oc_api }}"
+        api_key: "{{ oc_token.stdout }}"
+        verify_ssl: "{{ verify_ssl }}"
+        name: "{{ release_name }}"
+        chart_ref: "{{ chart_path }}"
+        namespace: "{{ namespace }}"
+        state: present
+        values_files: "{{ values_files | default(omit) }}"
+        values: "{{ values_inline | default(omit) }}"
+        # wait: true
+        # wait_timeout: "{{ helm_wait_timeout }}"
+        timeout: "{{ helm_wait_timeout }}"
+        atomic: false
+    ####################################################################
+    # Then wait explicitly for the core deployment:
+    ####################################################################
+
+    - name: Wait for deployment rollout - Get Deployment Info
+      kubernetes.core.k8s_info:
+        host: "{{ oc_api }}"
+        api_key: "{{ oc_token.stdout }}"
+        # verify_ssl: "{{ verify_ssl }}"
+        validate_certs: false
+        api_version: apps/v1
+        kind: Deployment
+        name: "{{ release_name }}"
+        wait: true
+        wait_condition:
+          type: Available
+          status: True
+        wait_sleep: 10
+        wait_timeout: 360
+      register: deploy_info
+      retries: 30
+      delay: 20
+      # until:
+      #   deploy_info.resources | length > 0 and
+      #   deploy_info.resources[0].status.readyReplicas is defined and
+      #   deploy_info.resources[0].status.readyReplicas ==
+      #   deploy_info.resources[0].status.replicas
+
+    - name: Print return information from the previous task
+      ansible.builtin.debug:
+        var: deploy_info
+...

@@ -1,0 +1,27 @@
+---
+- name: Update deployment image
+  command: >
+    {{ oc_path.stdout }} set image deployment/{{ item.name }}
+    {{ item.container }}={{ image_registry }}/{{ item.image }}:{{ new_image_tag }}
+    --namespace={{ namespace }}
+  loop: "{{ deployments }}"
+  register: set_image_results
+
+- name: Print set image results
+  debug:
+    msg: "{{ item.stdout }}"
+  loop: "{{ set_image_results.results }}"
+
+- name: Wait for rollout to complete
+  command: >
+    {{ oc_path.stdout }} rollout status deployment/{{ item.name }}
+    --namespace={{ namespace }}
+    --timeout=300s
+  loop: "{{ deployments }}"
+  register: rollout_statuses
+
+- name: Print rollout statuses
+  debug:
+    msg: "{{ item.stdout }}"
+  loop: "{{ rollout_statuses.results }}"
+...

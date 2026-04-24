@@ -1,0 +1,225 @@
+# Default values for transact.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+serviceAccountName: transact-scc-uat
+namespace: transact-env-uat-cicd-net
+appReplicaCount: 2 
+webReplicaCount: 1
+apiReplicaCount: 0 
+edge_prop: SystemTestProperties
+
+appVersion: ""
+domainname: ""
+
+installer:
+ bindSccToSa: false
+
+image:
+  pullPolicy: Always
+  pullSecret: ""
+  
+  registry: p-nexus-cbs.cec.ro:5000/transact-env-uat
+
+  app:
+    repository: r24-transact-app
+    tag: "r24-uat-1.0"
+  web:
+    repository: r24-transact-web
+    tag: "r24-uat-1.0"
+  api:
+    repository: r24-transact-api
+    tag: "r24-uat-1.0"
+#nameOverride: ""
+#fullnameOverride: ""
+tafjee:
+  OLTP_ACTIVE: "true"
+  SERVICE_ACTIVE: "true"
+  TAFJ_UNAME: ""
+  #This password has to be set using secrets in client env
+  TAFJ_PWD: "Temenos@1234"
+api_ip: ""
+
+database:
+  #Database Type: AzureSQL or NuoDB
+  type: Oracle
+  user: "t24user"
+  password: "Nn42tau"
+  host: "exa102bv-scan1-v11.cec.ro"
+  database: "srvt24uat.cec.ro"
+  trustServerCertificate: "false"
+  encryptedPassword: "encryptedpass"
+#  port: (defaults to 1433)
+#  loginTimeout: (defaults to 30)
+
+# user and password are probable ignored at the moment.
+mq: 
+#  connectionstring: failover:(tcp://activemq-0.activemq.activemq.svc.cluster.local:61616,tcp://activemq-1.activemq.activemq.svc.cluster.local:61616)
+#
+  connectionstring: tcp://mq-broker-uat-hdls-svc.amq-env-uat.svc.cluster.local:61616 
+  user: admin
+  password: admin
+
+# host: amq host hame
+# port: amq port (defaults to 61616)
+
+app:
+  user: "SSOUSER1"
+  password: "123456"
+
+keycloak:
+  enabled: false
+  pkencoded: ""
+  clientsecret: ""
+  redirecturi: ""
+  issuer: ""
+  clientid: ""
+  principalclaim: ""
+  tokenendpoint: ""
+  pkcertencoded: ""
+  authzendpoint: ""
+  logoutendpoint: ""
+  pkjwksuri: ""
+
+service:
+  port: 8080
+
+requests:
+  app:
+    cpu: "8" # 12
+    memory: "16G"
+  web: 
+    cpu: "1"
+    memory: "8G"
+  api: 
+    cpu: "4"
+    memory: "10G"
+limits:
+  app: 
+    cpu: "32"
+    memory: "48G"
+  web:
+    cpu: "1"
+    memory: "8G"
+  api:
+    cpu: "6"
+    memory: "12G"
+
+pvc:
+  app:
+    claim: tafjud-uat-cicd
+  web:
+    claim: tafjud-uat-cicd
+
+uxp:
+  debugLogs: true  
+
+
+transactinfinity:
+  enabled: false
+  limits:
+     api:    
+       cpu: "1.5"
+       memory: "20G"
+  requests:
+    api:
+      cpu: "1.5"
+      memory: "20G"
+
+ingress:
+  enabled: false
+  usePrivateIp: true
+  annotations: {}
+  paths:
+  - path: /BrowserWeb*
+    service: "-svc"
+  - path: /TAFJEE*
+    service: "-app-svc"
+  - path: /Browser*
+    service: "-svc"
+  - path: /irf-pro*
+    service: "-lb"
+  - path: /axis2*
+    service: "-app-svc"
+  - path: /TAFJCobMonitor*
+    service: "-app-svc"
+  - path: /irf-rp-services*
+    service: "-app-svc"
+  - path: /tb-server*
+    service: "-app-svc"
+  transactexplorerpath:
+  - path: /transact-explorer-wa*
+    service: "-svc"
+
+autoscaling:
+  enabled: false 
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 75
+  # targetMemoryUtilizationPercentage: 80
+
+secrets:
+  azurestorageaccountname: ""
+  azurestorageaccountkey: ""
+  
+share:
+  names: "share"
+
+mount:
+  path: "/shares/"
+
+gremlinIPblock: ""
+
+jboss:
+  MDB_POOL_MAX: "60"
+  DB_POOL_MIN: "100"
+  DB_POOL_MAX: "200"
+  MAX_THREAD_COUNT: "200"
+  #JMS Connection factory pool size
+  MAX_POOL_SIZE: "200"
+  IDLE_TIMEOUT_VALUE: "1"
+  JBOSS_ADMINUSER: ""
+  JBOSS_PWD: ""
+  OFS_QUEUE: "t24OfsQueue"
+  OFSREPLY_QUEUE: "t24OfsReplyQueue"
+  LOG_HOME: "/srv/Temenos/logs"
+  timezone: "Europe/Bucharest"
+
+config:
+  name: ""
+  rgname: ""
+
+meter:
+  host: localhost
+  port: 4317
+  jmx: false
+
+tracer:
+  host: localhost
+  port: 4317
+  runtime: JVM
+
+temnmonitor:
+ enabled: false
+
+deployTE:
+  enabled: false
+  TB_HELPTEXT_LOCATION: "/opt/HELP.TEXT/HelpText/"
+  TE_TB_SERVER_URL: "https://<customdomainname>/tb-server"
+
+ssl:
+  enabled: true
+  filename: ""
+  password: ""
+  rootCertName: ""
+
+web:
+   enabled: true
+   filename: ""
+   password: ""
+   rootCertName: ""
+
+transact_cert:
+   keystore_pass: "Cecbank2025**"
+   cert_name: "transactenv.pfx"
+

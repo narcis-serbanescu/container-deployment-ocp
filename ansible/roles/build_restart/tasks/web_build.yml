@@ -1,0 +1,53 @@
+---
+- name: Verify path and secrets were loaded
+  ansible.builtin.assert:
+    that:
+      - build_dir is defined
+      - nexus_registry is defined
+      - nexus_username is defined
+      - nexus_password is defined
+
+- name: Build image with Podman (idempotent)
+  containers.podman.podman_image:
+    name: "{{ nexus_registry }}/{{ web_image_name }}"
+    tag: "{{ image_tag }}"
+    path: "{{ build_dir }}/{{ web_build_context }}"
+    state: present
+    pull: true
+    build:
+      file: Dockerfile
+      cache: false
+  register: image_build
+
+- name: Podman login using Nexus
+  containers.podman.podman_login:
+    registry: "{{ nexus_registry }}"
+    username: "{{ nexus_username }}"
+    password: "{{ nexus_password }}"
+    # tlsverify: false
+
+- name: Gather info on a specific image
+  containers.podman.podman_image_info:
+    name: "{{ nexus_registry }}/{{ web_image_name }}:{{ image_tag }}"
+  register: app_info
+
+- name: Show resulting image app
+  ansible.builtin.debug:
+    msg:
+      App Image Info "{{ app_info }}"
+
+- name: Push image to registry
+  containers.podman.podman_image:
+    name: "{{ nexus_registry }}/{{ web_image_name }}"
+    tag: "{{ image_tag }}"
+    push: true
+    # tlsverify: false
+  register: image_push
+
+- name: Show resulting image reference (digest if available)
+  ansible.builtin.debug:
+    msg: >
+      Built {{ nexus_registry }}/{{ web_image_name }}:{{ image_tag }}.
+      Build changed={{ image_build.changed | default(false) }}.
+      Pushed changed={{ image_push.changed | default(false) }}.
+...

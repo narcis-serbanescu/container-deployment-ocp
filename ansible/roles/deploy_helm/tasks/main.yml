@@ -1,0 +1,21 @@
+---
+- name: Read secrets from vault
+  ansible.builtin.import_tasks: read_vault.yml
+
+- name: OCP authentication with OKD collection
+  ansible.builtin.import_tasks: ocp_auth_okd.yml
+
+- name: Requirements
+  ansible.builtin.import_tasks: req_deploy_transact_ocp.yml
+
+- name: Deployment T24
+  ansible.builtin.import_tasks: deploy_transact_ocp.yml
+
+- name: Logout from OpenShift (okd)
+  community.okd.openshift_auth:
+    state: absent
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+  when: oc_token is defined
+...

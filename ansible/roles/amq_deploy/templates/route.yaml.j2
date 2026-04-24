@@ -1,0 +1,18 @@
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: tx-mq-{{ envt }}
+  namespace: {{ namespace }}
+spec:
+  host: "{{ amq_route_host }}"
+  path: /
+  to:
+    kind: Service
+    name: "{{ amq_broker_name }}-hdls-svc"
+    weight: 100
+  port:
+    targetPort: console-jolokia
+  tls:
+    termination: "{{ amq_route_tls_termination }}"
+    insecureEdgeTerminationPolicy: None
+  wildcardPolicy: None

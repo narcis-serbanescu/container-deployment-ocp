@@ -1,0 +1,29 @@
+---
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+    infrabv:
+      ansible_host: 10.185.17.10
+      # p-infraocp01-bv
+
+  children:
+    devops:
+      hosts:
+        gitlab:
+          ansible_host: 10.4.0.187
+          # p-gitlab-hq.cec.ro
+        nexus:
+          ansible_host: 10.4.20.202
+          # p-nexus-cbs.cec.ro
+        vault:
+          ansible_host: 10.6.17.21
+          # p-vaultnode1-hq.cec.ro
+
+prodbv:
+  hosts:
+    infra:
+      ansible_host: 10.185.17.10
+      ansible_connection: local
+      # p-infraocp01-bv
+...

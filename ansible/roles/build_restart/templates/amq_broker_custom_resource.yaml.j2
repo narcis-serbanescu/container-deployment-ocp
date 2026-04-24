@@ -1,0 +1,116 @@
+apiVersion: broker.amq.io/v1beta1
+kind: ActiveMQArtemis
+metadata:
+  creationTimestamp: '2025-04-05T16:17:09Z'
+  generation: 15
+  managedFields:
+    - apiVersion: broker.amq.io/v1beta1
+      fieldsType: FieldsV1
+      fieldsV1:
+        'f:spec':
+          .: {}
+          'f:acceptors': {}
+          'f:addressSettings':
+            .: {}
+            'f:addressSetting': {}
+          'f:adminPassword': {}
+          'f:adminUser': {}
+          'f:deploymentPlan':
+            'f:jolokiaAgentEnabled': {}
+            'f:clustered': {}
+            'f:image': {}
+            'f:storage':
+              .: {}
+              'f:size': {}
+              'f:storageClassName': {}
+            .: {}
+            'f:labels':
+              .: {}
+              'f:managedService': {}
+            'f:size': {}
+            'f:persistenceEnabled': {}
+            'f:managementRBACEnabled': {}
+            'f:requireLogin': {}
+            'f:messageMigration': {}
+            'f:journalType': {}
+            'f:enableMetricsPlugin': {}
+      manager: Mozilla
+      operation: Update
+      time: '2025-04-30T07:37:25Z'
+    - apiVersion: broker.amq.io/v1beta1
+      fieldsType: FieldsV1
+      fieldsV1:
+        'f:status':
+          .: {}
+          'f:conditions': {}
+          'f:deploymentPlanSize': {}
+          'f:podStatus':
+            .: {}
+            'f:ready': {}
+          'f:scaleLabelSelector': {}
+          'f:upgrade':
+            .: {}
+            'f:majorUpdates': {}
+            'f:minorUpdates': {}
+            'f:patchUpdates': {}
+            'f:securityUpdates': {}
+          'f:version':
+            .: {}
+            'f:brokerVersion': {}
+            'f:image': {}
+            'f:initImage': {}
+      manager: amq-broker-operator
+      operation: Update
+      subresource: status
+      time: '2025-05-20T09:21:04Z'
+  name: mq-broker-{{ envt }}
+  namespace: tx-mq-{{ envt }}
+  resourceVersion: '98296145'
+  uid: b6c669b6-13a9-4a4b-aab6-d1a1eb178e74
+spec:
+  acceptors:
+    - bindToAllInterfaces: false
+      expose: true
+      name: temenos
+      port: 61616
+      protocols: all
+      sslEnabled: false
+      verifyHost: false
+  addressSettings:
+    addressSetting:
+      - expiryAddress: ExpiryQueue
+        match: '#'
+        maxSizeBytes: '-1'
+        autoCreateJmsQueues: true
+        autoCreateJmsTopics: true
+        deadLetterAddress: DLQ
+        autoCreateQueues: true
+        addressFullPolicy: PAGE
+        autoCreateAddresses: true
+        deadLetterQueuePrefix: ActiveMQ
+        redeliveryDelay: 0
+        maxDeliveryAttempts: 5
+        messageCounterHistoryDayLimit: 10
+      - enableMetrics: true
+        match: t24*
+        maxDeliveryAttempts: 10
+        maxRedeliveryDelay: 3600000
+        redeliveryDelay: 5000
+  adminPassword: admin
+  adminUser: admin
+  deploymentPlan:
+    size: 1
+    persistenceEnabled: true
+    requireLogin: false
+    messageMigration: true
+    managementRBACEnabled: true
+    journalType: nio
+    enableMetricsPlugin: true
+    jolokiaAgentEnabled: false
+    clustered: true
+    image: placeholder
+    storage:
+      size: 3Gi
+      storageClassName: nsdnp
+    labels:
+      managedService: 'true'

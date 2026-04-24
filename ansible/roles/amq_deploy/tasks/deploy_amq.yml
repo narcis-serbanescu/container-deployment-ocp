@@ -1,0 +1,186 @@
+---
+# - name: Login to OpenShift (okd)
+#   community.okd.openshift_auth:
+#     host: "{{ oc_api }}"
+#     username: "{{ oc_username }}"
+#     password: "{{ oc_password }}"
+#     validate_certs: "{{ verify_ssl }}"
+#   register: ocp_okd_auth
+
+# - debug:
+#     msg: "{{ ocp_okd_auth }}"
+
+# - name: Set OCP token fact
+#   ansible.builtin.set_fact:
+#     oc_token: "{{ ocp_okd_auth.openshift_auth.api_key }}"
+
+# -------------------------------------------------------
+# STAGE 1 — Install Operator via OLM
+# -------------------------------------------------------
+
+- name: Ensure namespace exists
+  kubernetes.core.k8s:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    # validate_certs: "{{ validate_certs }}"
+    validate_certs: "{{ verify_ssl }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ namespace }}"
+
+- name: Create OperatorGroup
+  kubernetes.core.k8s:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1
+      kind: OperatorGroup
+      metadata:
+        name: amq-broker-operatorgroup
+        namespace: "{{ namespace }}"
+      spec:
+        targetNamespaces:
+          - "{{ namespace }}"
+
+- name: Create Subscription for AMQ Broker RHEL9
+  kubernetes.core.k8s:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: amq-broker
+        namespace: "{{ namespace }}"
+      spec:
+        channel: "{{ amq_channel }}"
+        name: "{{ amq_package }}"
+        source: "{{ amq_source }}"
+        sourceNamespace: openshift-marketplace
+        installPlanApproval: "{{ amq_install_plan_approval }}"
+
+# -------------------------------------------------------
+# GATE — Wait for Operator to be fully installed
+# before touching any CR that depends on its CRDs
+# -------------------------------------------------------
+
+- name: Wait for AMQ Broker CSV to reach Succeeded
+  kubernetes.core.k8s_info:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    api_version: operators.coreos.com/v1alpha1
+    kind: ClusterServiceVersion
+    namespace: "{{ namespace }}"
+  register: csv_list
+  until: >
+    csv_list.resources
+    | selectattr('metadata.name', 'search', 'amq-broker')
+    | selectattr('status.phase', 'equalto', 'Succeeded')
+    | list | length > 0
+  retries: 20
+  delay: 15
+
+- name: Confirm ActiveMQArtemis CRD is available
+  kubernetes.core.k8s_info:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: activemqartemises.broker.amq.io
+  register: crd_check
+  failed_when: crd_check.resources | length == 0
+
+- name: Verify StorageClass exists
+  kubernetes.core.k8s_info:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: "{{ amq_storage_class }}"
+  register: sc_check
+  failed_when: sc_check.resources | length == 0
+
+- name: Deploy ActiveMQArtemis CR from template
+  kubernetes.core.k8s:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    state: present
+    template: "roles/amq_deploy/templates/amq_broker_custom_resource_cl.yaml.j2"
+
+- name: Deploy Route for AMQ from template
+  kubernetes.core.k8s:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    state: present
+    template: "roles/amq_deploy/templates/route.yaml.j2"
+
+- name: Wait for broker pod to be Running
+  kubernetes.core.k8s_info:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    validate_certs: "{{ verify_ssl }}"
+    kind: Pod
+    namespace: "{{ namespace }}"
+    label_selectors:
+      - "ActiveMQArtemis = mq-broker-{{ envt }}"
+  register: broker_pods
+  until: >
+    broker_pods.resources
+    | selectattr('status.phase', 'equalto', 'Running')
+    | list | length > 0
+  retries: 24
+  delay: 10
+
+- name: Show broker pod status
+  debug:
+    msg: "Broker pod {{ item.metadata.name }} is {{ item.status.phase }}"
+  loop: "{{ broker_pods.resources }}"
+
+- name: Wait for Statefull rollout - Get StatefulSet Info
+  kubernetes.core.k8s_info:
+    host: "{{ oc_api }}"
+    api_key: "{{ oc_token }}"
+    # verify_ssl: "{{ verify_ssl }}"
+    validate_certs: "{{ verify_ssl }}"
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ amq_broker_name }}-ss"
+    wait: true
+    wait_condition:
+      type: Available
+      status: True
+    wait_sleep: 10
+    wait_timeout: 360
+  register: stateful_info
+  retries: 30
+  delay: 20
+  # until:
+  #   deploy_info.resources | length > 0 and
+  #   deploy_info.resources[0].status.readyReplicas is defined and
+  #   deploy_info.resources[0].status.readyReplicas ==
+  #   deploy_info.resources[0].status.replicas
+
+- name: Print return information from the previous task
+  ansible.builtin.debug:
+    var: stateful_info
+
+# - name: Logout from OpenShift (okd)
+#   community.okd.openshift_auth:
+#     state: absent
+#     host: "{{ oc_api }}"
+#     api_key: "{{ oc_token }}"
+#     validate_certs: "{{ verify_ssl }}"
+#   when: oc_token is defined
+...

@@ -1,0 +1,60 @@
+---
+- name: Get zip from Nexus
+  hosts: infra
+  remote_user: ansible
+  gather_facts: no
+  # become: true
+  vars:
+    build_dir: "/kittemenos/cicd/tmp"
+    nexus_repo: "https://p-nexus-cbs.cec.ro"
+    nexus_user: ""
+    nexus_pass: ""
+    dest_dir: "/kittemenos/cicd/tmp/app"
+
+  collections:
+    - containers.podman
+
+  tasks:
+    - name: Download zip from Nexus
+      get_url:
+        url: "{{ nexus_repo }}/repository/cicd-t24/{{ item }}/{{ item }}.zip"
+        dest: "{{ build_dir }}/{{ item }}.zip"
+        mode: '0644'
+        username: "{{ nexus_user }}"
+        password: "{{ nexus_pass }}"
+      loop:
+        - PROD-20260217
+        - PROD-20260121
+
+
+    - name: Unarchive a file that is already on the remote machine
+      ansible.builtin.unarchive:
+        src: "{{ build_dir }}/{{ item }}.zip"
+        dest: "{{ build_dir }}"
+        remote_src: yes
+      loop:
+        - PROD-20260217
+        - PROD-20260121
+
+    - name: Find all JAR files
+      find:
+        paths: "{{ build_dir }}"
+        patterns: "*.jar"
+        file_type: file
+        recurse: true
+      register: jar_files
+
+    - name: Ensure destination directory exists
+      file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy JAR files to destination directory
+      copy:
+        src: "{{ item.path }}"
+        dest: "{{ dest_dir }}/"
+        mode: "0644"
+      loop: "{{ jar_files.files }}"
+      when: jar_files.matched > 0
+...

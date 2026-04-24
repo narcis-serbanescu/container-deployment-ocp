@@ -1,0 +1,132 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "transact.fullname" . }}{{ "-api" }}
+  labels:
+    app.kubernetes.io/name: {{ include "transact.name" . }}{{ "-api" }}
+    helm.sh/chart: {{ include "transact.chart" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+{{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.apiReplicaCount }}
+{{- end }}
+  selector:
+    matchLabels:
+      {{- include "api.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- if .Values.temnmonitor.enabled }}
+          sidecar.opentelemetry.io/inject: "temnmonitor/otel-sidecar"
+          prometheus.io/port: "8889"
+          prometheus.io/scrape: "true"
+        {{- end }}
+      labels:
+        {{- include "api.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- if .Values.image.pullSecret }}
+      imagePullSecrets:
+      - name: {{ .Values.image.pullSecret }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - {{ include "transact.name" . }}{{ "-api" }}
+              topologyKey: topology.kubernetes.io/zone
+            weight: 100
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - {{ include "transact.name" . }}{{ "-api" }}
+              topologyKey: topology.kubernetes.io/hostname
+            weight: 100
+      containers:
+      - name: {{ .Chart.Name }}
+        image: {{ include "api.image" . | quote }}
+        imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
+        env:
+        {{- if .Values.temnmonitor.enabled }}
+        - name: Appender_Host_Name
+          value: "temnmonitor-logstash.temnmonitor.svc.cluster.local"
+        {{- else }}
+        - name: Appender_Host_Name
+          value: ""
+        {{- end }}
+        {{- if .Values.keycloak.enabled }}
+        - name: KC_ISSUER
+          value: {{ .Values.keycloak.issuer | quote }}
+        - name: KC_PKJWKSURI
+          value: {{ .Values.keycloak.pkjwksuri | quote }} 
+        - name: KC_PRINCIPALCLAIM
+          value: {{ .Values.keycloak.principalclaim | quote }}
+        - name: KC_PKCERTENCODED
+          value: {{ .Values.keycloak.pkcertencoded | quote }}
+        {{- end }} 
+        - name: JMS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: transact-config
+              key: jmsurl
+        - name: JMS_USER
+          valueFrom:
+            configMapKeyRef:
+              name: transact-config
+              key: jmsuser
+        - name: WWW_PORT
+          value: "8443"
+        - name: JAVA_OPTS
+          value: {{ include "java.opts.api" . | quote }}
+        - name: LOG_HOME
+          value: /opt
+        - name: MDB_POOL_MAX
+          value: {{ .Values.jboss.MDB_POOL_MAX | quote }}
+        - name: DB_POOL_MIN
+          value: {{ .Values.jboss.DB_POOL_MIN | quote }}
+        - name: DB_POOL_MAX
+          value: {{ .Values.jboss.DB_POOL_MAX | quote }}
+        - name: MAX_THREAD_COUNT
+          value: {{ .Values.jboss.MAX_THREAD_COUNT | quote }}
+        - name: MAX_POOL_SIZE
+          value: {{ .Values.jboss.MAX_POOL_SIZE | quote }}
+        {{- with .Values.env }}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        resources:
+          requests:
+            {{- if .Values.transactinfinity.enabled }}
+            cpu: {{ .Values.transactinfinity.requests.api.cpu }}
+            memory: {{ .Values.transactinfinity.requests.api.memory }}
+            {{- else }}
+            cpu: {{ .Values.requests.api.cpu }}
+            memory: {{ .Values.requests.api.memory }}
+            {{- end }}
+          limits:
+            {{- if .Values.transactinfinity.enabled }}
+            cpu: {{ .Values.transactinfinity.limits.api.cpu }}
+            memory: {{ .Values.transactinfinity.limits.api.memory }}
+            {{- else }}
+            cpu: {{ .Values.limits.api.cpu }}
+            memory: {{ .Values.limits.api.memory }}
+            {{- end}} 
+        ports:
+        - name: api
+          containerPort: 8443
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /irf-provider-container/api/v1.0.0/meta/apis
+            port: 8443
+          initialDelaySeconds: 60  
+          periodSeconds: 30
+          timeoutSeconds: 30

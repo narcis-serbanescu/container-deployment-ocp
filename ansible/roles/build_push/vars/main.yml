@@ -1,0 +1,26 @@
+---
+# vars file for build_deploy
+# registry: "default-route-openshift-image-registry.apps.ocp-dev.cec.ro"
+
+# Use system Python or a venv; set interpreter explicitly to avoid mismatch
+ansible_python_interpreter: /usr/bin/python3
+
+vault_addr: "https://p-vaultnode1-hq.cec.ro:8201"
+
+# envt: "" # from gitlab-ci
+app_build: true
+web_build: true
+
+# build_dir: "/kittemenos/distsac1.temenos.com/cecb002/Preimage Kit /uat"
+src_dir: "/kittemenos/distsac1.temenos.com/cecb002/Preimage Kit\ /{{ envt }}"
+# dest_path: "/kittemenos/{{ envt }}"
+build_dir: "/kittemenos/{{ envt }}"
+
+namespace: "tx-{{ envt }}"
+app_image_name: "{{ namespace }}/r24-transact-app"
+image_tag: "r24-{{ envt }}-{{ image_tag_git }}"
+app_build_context: "preimage-transact-app-ora-R24.9.17"
+
+web_image_name: "{{ namespace }}/r24-transact-web"
+web_build_context: "preimage-transact-web-R24.17"
+...

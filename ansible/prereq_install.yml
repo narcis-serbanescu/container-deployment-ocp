@@ -1,0 +1,58 @@
+---
+- name: Pre-requirements to deploy T24 Images to OpenShift
+  hosts: infra
+  # remote_user: ansible
+  # become: true
+  environment:
+    HTTP_PROXY: "http://10.5.0.55:8080"
+    HTTPS_PROXY: "http://10.5.0.55:8080"
+  # vars_files:
+  #   - vars.yml
+  # vars:
+  #   # Use system Python or a venv; set interpreter explicitly to avoid mismatch
+  #   ansible_python_interpreter: /usr/bin/python3
+
+  #   # Optional Helm values
+  #   chart_path: "container-deployment/helm/transact"
+
+  tasks:
+    - name: Ensure pip is present (RHEL 9) as gitlab-runner account
+      ansible.builtin.package:
+        name: python3-pip
+        state: present
+      become: True
+
+    - name: Install Kubernetes Python client (PyPI)
+      ansible.builtin.pip:
+        name:
+          - kubernetes            # official client library
+          - PyYAML>=3.11
+          - jsonpatch
+          - hvac
+        state: present
+        executable: pip3
+
+    - name: Ensure the necessary Ansible collections are installed for module availability
+      ansible.builtin.command: >
+        ansible-galaxy collection install {{ item }} --force
+      loop:
+        - community.general
+        - containers.podman
+        - community.kubernetes
+        - kubernetes.core
+        - community.hashi_vault
+        - ansible.posix
+      delegate_to: localhost
+
+    - name: Recursively remove git repo directory
+      ansible.builtin.file:
+        path: container-deployment
+        state: absent
+
+    - name: Clone develop branch
+      ansible.builtin.git:
+        repo: 'https://p-gitlab.cec.ro/cbs/container-deployment.git'
+        dest: container-deployment
+        single_branch: yes
+        version: feature/okd # develop
+...

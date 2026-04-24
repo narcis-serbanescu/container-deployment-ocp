@@ -1,0 +1,132 @@
+---
+- name: Install Kubernetes Python client (PyPI)
+  ansible.builtin.pip:
+    name:
+      - kubernetes            # official client library
+      - PyYAML>=3.11
+      - jsonpatch
+      - hvac
+    state: present
+    executable: pip3
+
+- name: Ensure community.general is installed for module availability
+  ansible.builtin.command: >
+    ansible-galaxy collection install {{ item }} --force
+  loop:
+    - community.general
+    - containers.podman
+    - community.hashi_vault
+    - ansible.posix
+
+- name: Get checksum of source directory
+  ansible.builtin.stat:
+    path: "{{ src_dir }}"
+    checksum_algorithm: sha256
+    get_checksum: yes
+  register: src_stat
+
+- name: Debug src dir
+  ansible.builtin.debug:
+    var: src_stat
+
+- name: Create dest directory if it does not exist
+  ansible.builtin.file:
+    path: "{{ build_dir }}"
+    state: directory
+    mode: '0755'
+  become: true
+
+- name: Get checksum of destination directory
+  ansible.builtin.stat:
+    path: "{{ build_dir }}"
+    checksum_algorithm: sha256
+    get_checksum: yes
+  register: dest_stat
+
+- name: Debug dest dir
+  ansible.builtin.debug:
+    var: dest_stat
+
+###### rsync part
+- name: Check rsync_result CLI is available
+  ansible.builtin.command: which rsync
+  register: rsync_path
+
+- name: Debug rsync path
+  ansible.builtin.debug:
+    var: rsync_path
+
+- name: Check oc CLI is available
+  ansible.builtin.command: "{{ rsync_path.stdout }} --version"
+  register: rsync_version
+  changed_when: false
+
+- name: Debug rsync cli version
+  ansible.builtin.debug:
+    var: rsync_version
+
+# - name: Synchronize directories by rsync
+#   ansible.builtin.command:
+#     argv:
+#       - "{{ rsync_path.stdout }}"
+#       - -a
+#       - --checksum
+#       - --itemize-changes
+#       - --delete
+#       - "{{ src_dir }}/"
+#       - "{{ build_dir }}/"
+#   register: rsync_result
+#   changed_when: rsync_result.stdout != ""
+#   become: true
+
+######## Using synchronize module instead
+# - name: Hash source directory contents
+#   ansible.builtin.shell: |
+#     find "{{ src_dir }}" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}'
+#   register: src_hash
+#   changed_when: false
+#   become: true
+
+# - name: Debug source hash dir
+#   ansible.builtin.debug:
+#     var: src_hash
+
+# - name: Hash destination directory contents
+#   ansible.builtin.shell: |
+#     find "{{ build_dir }}" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}'
+#   register: dest_hash
+#   changed_when: false
+#   failed_when: false
+#   become: true
+
+# - name: Debug dest hash dir
+#   ansible.builtin.debug:
+#     var: dest_hash
+
+# - name: Synchronize directories by Ansible module
+#   ansible.posix.synchronize:
+#     src: "{{ src_dir }}/"
+#     dest: "{{ build_dir }}/"
+#     archive: yes
+#     checksum: yes
+#   delegate_to: "{{ inventory_hostname }}"
+#   become: true
+#   when: src_hash.stdout != dest_hash.stdout
+#   # when: src_stat.stat.checksum != dest_stat.stat.checksum
+
+- name: Ensure Podman build directory exists
+  ansible.builtin.stat:
+    path: "{{ build_dir }}"
+  register: build_dir_stat
+
+- name: Fail if Podman build directory missing
+  ansible.builtin.fail:
+    msg: "Build directory {{ build_dir }} not found"
+  when: not build_dir_stat.stat.exists
+
+- name: Set the Requirements
+  set_fact:
+    build_dir: "{{ build_dir }}"
+    # oc_path: "{{ oc_path }}"
+    # chart_path: "{{ chart_path }}"
+...

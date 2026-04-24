@@ -1,0 +1,27 @@
+{{- if .Values.routes }}
+{{- range .Values.routes }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Values.namespace | default "default" }}
+  annotations:
+    openshift.io/host.generated: "true"
+spec:
+  to:
+    kind: Service
+    name: {{ .service }}
+    weight: 100
+  port:
+    targetPort: {{ .port | default "http" }}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: {{ .insecure_pol }}
+  path: {{ .path }}
+  {{- if .hostname }}
+  host: {{ .hostname }}
+  {{- end }}
+  wildcardPolicy: None
+---
+{{- end }}
+{{- end }}
