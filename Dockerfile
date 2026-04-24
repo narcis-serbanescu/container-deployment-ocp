@@ -1,1 +1,0 @@
-FROM p-nexus-cbs.cec.ro:5000/jenkins/origin-jenkins:latest
